@@ -1,0 +1,94 @@
+[build-system]
+build-backend = "setuptools.build_meta"
+requires = ["setuptools>=77.0"]
+
+[project]
+name = "ijson"
+license = "BSD-3-Clause AND ISC"
+description = "Iterative JSON parser with standard Python iterator interfaces"
+classifiers = [
+  'Development Status :: 5 - Production/Stable',
+  'Programming Language :: Python :: 3.10',
+  'Programming Language :: Python :: 3.11',
+  'Programming Language :: Python :: 3.12',
+  'Programming Language :: Python :: 3.13',
+  'Programming Language :: Python :: 3.14',
+  'Programming Language :: Python :: 3.15',
+  'Programming Language :: Python :: Implementation :: CPython',
+  'Programming Language :: Python :: Implementation :: PyPy',
+  'Topic :: Software Development :: Libraries :: Python Modules',
+]
+requires-python = ">=3.10"
+dynamic = ["version"]
+
+[tool.setuptools.dynamic]
+version = { attr = "ijson.version.__version__" }
+
+[tool.setuptools.exclude-package-data]
+"ijson.backends.ext._yajl2" = ["*.c", "*.h"]
+
+[tool.tox]
+requires = ["tox>=4.23"]
+env_list = [
+    "py310",
+    "py311",
+    "py312",
+    "py313",
+    "py313t",
+    "py314",
+    "py314t",
+    "py315",
+    "py315t",
+]
+
+[tool.tox.env_run_base]
+description = "Run unit tests with {base_python}"
+labels = ["test"]
+# YAJL_DLL can be used to manually point to a yajl installation
+passenv = ["YAJL_DLL", "IJSON_TESTS_EXPECTED_BACKENDS"]
+commands = [["pytest", "-v"]]
+deps = ["-r test-requirements.txt"]
+
+[tool.tox.env.memleaks]
+description = "Run memory leak tests"
+labels = ["memleaks"]
+commands = [["pytest", "-v", "--memleaks-only"]]
+
+[tool.tox.env.benchmark]
+description = "Run benchmark"
+labels = ["benchmark"]
+commands = [["{env_python}", "-m", "ijson.benchmark", { replace = "posargs", extend = true }]]
+passenv = ["IJSON_BACKEND"]
+parallel_show_output = true
+
+[tool.tox.env.readme]
+description = "Converts README.rst to HTML"
+commands = [['rst2html5', "--strict", "README.rst", "--output=readme.html"]]
+deps = ["docutils", "Pygments"]
+
+[tool.cibuildwheel]
+before-all = "bash -c 'cd \"{project}\"; sh .github/tools/install_yajl.sh'"
+# uv-created venvs don't ship pip
+before-test = "uv pip install -r test-requirements.txt"
+build-frontend = "build[uv]"
+build-verbosity = 1
+enable = [
+    "pypy",
+]
+# Our C extension made PyPy < 7.3.13 crash (a bug on their end)
+# it doesn't make sense to build wheels for platforms not supported by that version
+skip = "pp39*"
+test-command = "pytest -vv {project}/tests"
+
+[tool.cibuildwheel.macos.environment]
+IJSON_EMBED_YAJL = "1"
+IJSON_TESTS_EXPECTED_BACKENDS = "yajl2_c yajl2 python"
+
+[tool.cibuildwheel.windows.environment]
+IJSON_EMBED_YAJL = "1"
+
+# Let riscv64 builds fall back to the RISE package index for binary
+# wheels that aren't on PyPI yet
+[[tool.cibuildwheel.overrides]]
+select = "*linux_riscv64"
+environment = { UV_EXTRA_INDEX_URL = "https://pypi.riseproject.dev/simple/", UV_INDEX_STRATEGY = "unsafe-best-match" }
